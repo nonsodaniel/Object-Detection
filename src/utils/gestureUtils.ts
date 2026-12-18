@@ -49,45 +49,64 @@ export function recognizeGesture(keypoints: Keypoint[]): string | null {
 
   const kps = keypoints;
   const [thumb, index, middle, ring, pinky] = fingers(kps);
+  const handSize = dist(kps[WRIST], kps[MIDDLE_MCP]) || 1;
 
-  // All closed → Fist
+  // ── Closed fist ──────────────────────────────────────────────────────────
   if (!thumb && !index && !middle && !ring && !pinky) return 'Fist ✊';
 
-  // All extended → Open Hand
+  // ── All five open ────────────────────────────────────────────────────────
   if (thumb && index && middle && ring && pinky) return 'Open Hand 🖐️';
 
-  // Thumb only → Thumbs Up / Down
+  // ── Thumb only ───────────────────────────────────────────────────────────
   if (thumb && !index && !middle && !ring && !pinky) {
     const thumbTip = kps[THUMB_TIP];
     const wrist = kps[WRIST];
     return thumbTip.y < wrist.y ? 'Thumbs Up 👍' : 'Thumbs Down 👎';
   }
 
-  // Index only → Point ☝️
+  // ── Index only → Pointing ────────────────────────────────────────────────
   if (!thumb && index && !middle && !ring && !pinky) return 'Pointing ☝️';
 
-  // Index + Middle → Victory ✌️
-  if (!thumb && index && middle && !ring && !pinky) return 'Victory ✌️';
+  // ── Middle only → Middle Finger ──────────────────────────────────────────
+  if (!thumb && !index && middle && !ring && !pinky) return 'Middle Finger 🖕';
 
-  // Index + Middle + Ring → Three
+  // ── Index + Middle → Victory / Peace ────────────────────────────────────
+  if (!thumb && index && middle && !ring && !pinky) return 'Peace ✌️';
+
+  // ── Index + Middle + Ring → Three ────────────────────────────────────────
   if (!thumb && index && middle && ring && !pinky) return 'Three 🤟';
 
-  // All fingers except thumb → Four
+  // ── All fingers except thumb → Four ─────────────────────────────────────
   if (!thumb && index && middle && ring && pinky) return 'Four 🖖';
 
-  // Index + Pinky → Rock On 🤘
+  // ── Index + Pinky → Rock On / Devil Horns ───────────────────────────────
   if (!thumb && index && !middle && !ring && pinky) return 'Rock On 🤘';
 
-  // Thumb + Pinky → Call Me 🤙
+  // ── Thumb + Pinky → Call Me ──────────────────────────────────────────────
   if (thumb && !index && !middle && !ring && pinky) return 'Call Me 🤙';
 
-  // Thumb + Index close (pinch)
+  // ── Thumb + Index + Pinky → ILY ─────────────────────────────────────────
+  if (thumb && index && !middle && !ring && pinky) return 'ILY 🤟';
+
+  // ── Thumb + Middle → Snap / Trigger ─────────────────────────────────────
+  if (thumb && !index && middle && !ring && !pinky) return 'Snap 🫰';
+
+  // ── Gun: Thumb + Index, rest closed ─────────────────────────────────────
+  if (thumb && index && !middle && !ring && !pinky) return 'Gun 🫵';
+
+  // ── Pinch / OK: Thumb + Index tip close ──────────────────────────────────
   const pinchDist = dist(kps[THUMB_TIP], kps[INDEX_TIP]);
-  const handSize = dist(kps[WRIST], kps[MIDDLE_MCP]) || 1;
   if (pinchDist / handSize < 0.25 && middle && ring && pinky) return 'OK 👌';
 
-  // Spider-Man: thumb + index + pinky
-  if (thumb && index && !middle && !ring && pinky) return 'Spider-Man 🕷️';
+  // ── Pinch only (thumb + index close, others closed) ──────────────────────
+  if (pinchDist / handSize < 0.25 && !middle && !ring && !pinky) return 'Pinch 🤏';
+
+  // ── Vulcan Salute: index+middle split from ring+pinky ────────────────────
+  if (!thumb && index && middle && ring && pinky) {
+    const midRingGap = dist(kps[MIDDLE_TIP], kps[RING_TIP]);
+    const indexMidGap = dist(kps[INDEX_TIP], kps[MIDDLE_TIP]);
+    if (midRingGap > indexMidGap * 1.5) return 'Vulcan 🖖';
+  }
 
   return null;
 }

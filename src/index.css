@@ -72,13 +72,8 @@
     text-shadow: 0 0 10px rgba(0, 255, 136, 0.8);
   }
 
-  .bg-white\/3 {
-    background-color: rgba(255, 255, 255, 0.03);
-  }
-
-  .border-white\/8 {
-    border-color: rgba(255, 255, 255, 0.08);
-  }
+  /* bg-white/3 and border-white/8 are now native Tailwind classes via
+     the opacity extension in tailwind.config.js (opacity: { '3', '8' }) */
 }
 
 /* Canvas cursor */

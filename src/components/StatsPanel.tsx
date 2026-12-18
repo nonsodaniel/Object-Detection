@@ -1,11 +1,13 @@
 import React from 'react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { Activity, Target, Hash, Gauge } from 'lucide-react';
+import { Activity, Target, Hash, Gauge, PersonStanding, Hand } from 'lucide-react';
 import { DetectionStats } from '../types';
 
 interface StatsPanelProps {
   stats: DetectionStats;
   currentGestures: string[];
+  currentActions: string[];
+  poseEnabled: boolean;
 }
 
 const CHART_COLORS = [
@@ -13,7 +15,7 @@ const CHART_COLORS = [
   '#ff9ff3', '#a855f7', '#ff9f43', '#0abde3', '#6ab04c',
 ];
 
-export default function StatsPanel({ stats, currentGestures }: StatsPanelProps) {
+export default function StatsPanel({ stats, currentGestures, currentActions, poseEnabled }: StatsPanelProps) {
   const chartData = Object.entries(stats.classCounts)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
@@ -34,6 +36,92 @@ export default function StatsPanel({ stats, currentGestures }: StatsPanelProps) 
           <Metric icon={<Gauge className="w-4 h-4" />} label="Avg Conf" value={`${avgPct}%`} color="text-yellow-400" />
         </div>
       </div>
+
+      {/* ── RSI / Posture ─────────────────────────────────── */}
+      {(stats.postureScore !== undefined || stats.wristRisk !== undefined) && (
+        <div className="rounded-xl bg-white/3 border border-white/8 p-3">
+          <h3 className="text-[11px] uppercase tracking-widest text-gray-500 mb-3 font-semibold">RSI &amp; Posture</h3>
+          <div className="flex flex-col gap-2">
+
+            {stats.postureScore !== undefined && (
+              <div className="flex items-center gap-2">
+                <PersonStanding className={`w-4 h-4 flex-shrink-0 ${
+                  stats.postureScore >= 75 ? 'text-neon-green' :
+                  stats.postureScore >= 50 ? 'text-yellow-400' : 'text-red-400'}`} />
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-gray-300">Posture</span>
+                    <span className={`text-xs font-mono font-bold ${
+                      stats.postureScore >= 75 ? 'text-neon-green' :
+                      stats.postureScore >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
+                      {stats.postureScore}/100
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${stats.postureScore}%`,
+                        backgroundColor: stats.postureScore >= 75 ? '#00ff88' :
+                                         stats.postureScore >= 50 ? '#fbbf24' : '#f87171',
+                      }}
+                    />
+                  </div>
+                  {stats.postureIssues && stats.postureIssues.length > 0 && (
+                    <p className="text-[10px] text-orange-400 mt-1">
+                      {stats.postureIssues.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {stats.wristRisk !== undefined && (
+              <div className="flex items-center gap-2">
+                <Hand className={`w-4 h-4 flex-shrink-0 ${
+                  stats.wristRisk === 'low'    ? 'text-neon-green' :
+                  stats.wristRisk === 'medium' ? 'text-yellow-400' : 'text-red-400'}`} />
+                <div className="flex-1 flex items-center justify-between">
+                  <span className="text-xs text-gray-300">Wrist risk</span>
+                  <span className={`text-xs font-mono font-semibold capitalize ${
+                    stats.wristRisk === 'low'    ? 'text-neon-green' :
+                    stats.wristRisk === 'medium' ? 'text-yellow-400' : 'text-red-400'}`}>
+                    {stats.wristRisk}
+                  </span>
+                </div>
+              </div>
+            )}
+
+          </div>
+        </div>
+      )}
+
+      {/* ── Actions ──────────────────────────────────────── */}
+      {!poseEnabled ? (
+        <div className="rounded-xl bg-white/3 border border-white/8 p-3">
+          <h3 className="text-[11px] uppercase tracking-widest text-gray-500 mb-1 font-semibold">Actions</h3>
+          <p className="text-[11px] text-gray-600">Enable <span className="text-yellow-400">MoveNet</span> to detect waving, clapping, nodding and more.</p>
+        </div>
+      ) : currentActions.length > 0 ? (
+        <div className="rounded-xl bg-purple-500/5 border border-purple-500/20 p-3 animate-fade-in">
+          <h3 className="text-[11px] uppercase tracking-widest text-purple-400/70 mb-2 font-semibold">Actions</h3>
+          <div className="flex flex-wrap gap-2">
+            {currentActions.map((a, i) => (
+              <span
+                key={i}
+                className="px-3 py-1.5 rounded-full text-sm font-medium bg-purple-500/15 border border-purple-500/30 text-purple-300"
+              >
+                {a}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl bg-white/3 border border-white/8 p-3">
+          <h3 className="text-[11px] uppercase tracking-widest text-gray-500 mb-1 font-semibold">Actions</h3>
+          <p className="text-[11px] text-gray-600">No actions detected — try waving, clapping or nodding.</p>
+        </div>
+      )}
 
       {/* ── Gesture Recognition ──────────────────────────── */}
       {currentGestures.length > 0 && (

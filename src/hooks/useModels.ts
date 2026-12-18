@@ -42,7 +42,7 @@ export function useModels() {
     setStatus('coco-ssd', 'loading');
     try {
       await ensureTF();
-      modelsRef.current.cocoSsd = await cocossd.load({ base: 'mobilenet_v2' });
+      modelsRef.current.cocoSsd = await cocossd.load({ base: 'lite_mobilenet_v2' });
       setStatus('coco-ssd', 'ready');
     } catch (e) {
       console.error('[coco-ssd] load error:', e);

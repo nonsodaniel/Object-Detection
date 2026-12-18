@@ -18,6 +18,16 @@ export interface Keypoint {
   name?: string;
 }
 
+export interface PostureAnalysis {
+  score: number;    // 0–100, 100 = perfect posture
+  issues: string[]; // e.g. ['Uneven shoulders', 'Head tilted']
+}
+
+export interface WristAnalysis {
+  angle: number;                         // degrees of lateral deviation
+  riskLevel: 'low' | 'medium' | 'high';
+}
+
 export interface DetectionResult {
   id: string;
   model: ModelName;
@@ -26,6 +36,9 @@ export interface DetectionResult {
   bbox?: [number, number, number, number]; // [x, y, width, height]
   keypoints?: Keypoint[];
   gesture?: string;
+  actions?: string[];
+  postureAnalysis?: PostureAnalysis;
+  wristAnalysis?: WristAnalysis;
   timestamp: number;
 }
 
@@ -35,6 +48,9 @@ export interface DetectionStats {
   classCounts: Record<string, number>;
   avgConfidence: number;
   totalDetections: number;
+  postureScore?: number;
+  postureIssues?: string[];
+  wristRisk?: 'low' | 'medium' | 'high';
 }
 
 export interface AppSettings {
@@ -48,6 +64,7 @@ export interface AppSettings {
   darkMode: boolean;
   logEnabled: boolean;
   maxLogEntries: number;
+  maxInferenceFps: number;
 }
 
 export type LoadingState = Record<ModelName, ModelStatus>;
@@ -70,14 +87,14 @@ export const MODEL_CONFIGS: ModelConfig[] = [
   {
     name: 'hand-pose',
     label: 'Hand Pose',
-    description: 'MediaPipe 21-point hand skeleton + gesture recognition',
+    description: 'MediaPipe 21-point hand skeleton + gesture + RSI analysis',
     accentColor: '#4ecdc4',
     icon: 'hand',
   },
   {
     name: 'pose-detection',
     label: 'MoveNet',
-    description: 'Real-time full body pose estimation (17 keypoints)',
+    description: 'Real-time full body pose + posture scoring (17 keypoints)',
     accentColor: '#ffe66d',
     icon: 'person-standing',
   },
@@ -94,4 +111,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: true,
   logEnabled: true,
   maxLogEntries: 50,
+  maxInferenceFps: 15,
 };

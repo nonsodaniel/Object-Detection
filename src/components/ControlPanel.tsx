@@ -57,9 +57,7 @@ export default function ControlPanel({
                 key={cfg.name}
                 onClick={() => onToggleModel(cfg.name)}
                 className={`flex items-center gap-3 p-3 rounded-lg border text-left transition-all
-                  ${enabled
-                    ? 'border-opacity-60 bg-opacity-10'
-                    : 'border-white/5 bg-white/3 hover:bg-white/5'}`}
+                  ${enabled ? '' : 'border-white/5 bg-white/3 hover:bg-white/5'}`}
                 style={enabled ? {
                   borderColor: cfg.accentColor + '80',
                   backgroundColor: cfg.accentColor + '15',
@@ -107,6 +105,25 @@ export default function ControlPanel({
           </span>
         </div>
         <p className="text-[11px] text-gray-500 mt-1">Only show detections above this score</p>
+      </Section>
+
+      {/* ── Performance ───────────────────────────────────── */}
+      <Section title="Performance">
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={1}
+            max={30}
+            step={1}
+            value={settings.maxInferenceFps}
+            onChange={(e) => onSettingsChange({ maxInferenceFps: parseInt(e.target.value) })}
+            className="flex-1 h-1.5 rounded-full appearance-none cursor-pointer accent-neon-green"
+          />
+          <span className="text-sm font-mono text-neon-green w-14 text-right">
+            {settings.maxInferenceFps} fps
+          </span>
+        </div>
+        <p className="text-[11px] text-gray-500 mt-1">Max inference rate — lower = less CPU</p>
       </Section>
 
       {/* ── Display Options ───────────────────────────────── */}
@@ -222,7 +239,7 @@ function ActionBtn({
       className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs border transition-all w-full
         ${variant === 'danger'
           ? 'bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20'
-          : 'bg-white/3 border-white/8 text-gray-300 hover:bg-white/8 hover:text-white'}`}
+          : 'bg-white/3 border-white/8 text-gray-300 hover:bg-white/[0.1] hover:text-white'}`}
     >
       {icon}
       {label}

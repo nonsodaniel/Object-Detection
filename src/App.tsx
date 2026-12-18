@@ -6,7 +6,6 @@ import {
 } from './types';
 import { useModels } from './hooks/useModels';
 import { useDetection } from './hooks/useDetection';
-import { drawAllDetections, clearCanvas } from './utils/drawUtils';
 import { exportAsJSON, exportAsCSV, captureScreenshot } from './utils/exportUtils';
 import Header from './components/Header';
 import CameraView from './components/CameraView';
@@ -71,100 +70,113 @@ export default function App() {
   // ── Camera ────────────────────────────────────────────────────────────────
   const webcamRef = useRef<Webcam>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [cameraActive, setCameraActive] = useState(true);
+  const [cameraActive, setCameraActive] = useState(false);
+
+  // Stable getter so the detection loop always reads the current video element,
+  // even after <Webcam> remounts when the camera is toggled back on.
+  const getVideo = useCallback(
+    () => webcamRef.current?.video ?? null,
+    []
+  );
 
   // ── Detection ─────────────────────────────────────────────────────────────
   const [currentDetections, setCurrentDetections] = useState<DetectionResult[]>([]);
   const [stats, setStats] = useState<DetectionStats>(INITIAL_STATS);
   const [log, setLog] = useState<DetectionResult[]>([]);
 
-  const frameCountRef = useRef(0);
-  const confSumRef = useRef(0);
-  const confCountRef = useRef(0);
+  const frameCountRef  = useRef(0);
+  const confSumRef     = useRef(0);
+  const confCountRef   = useRef(0);
   const classCountsRef = useRef<Record<string, number>>({});
 
   const { start, stop, update } = useDetection();
 
-  // Keep detection engine in sync with latest settings/models without restarting
+  // Keep detection engine in sync with latest settings/models/camera state
   useEffect(() => {
-    update(models, enabledModels, settings);
-  }, [models, enabledModels, settings, update]);
+    update(models, enabledModels, settings, cameraActive);
+  }, [models, enabledModels, settings, cameraActive, update]);
 
-  const onDetections = useCallback(
-    (detections: DetectionResult[], fps: number) => {
-      frameCountRef.current += 1;
+  const settingsRef = useRef(settings);
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
 
-      // Accumulate stats
-      detections.forEach((d) => {
-        confSumRef.current += d.confidence;
-        confCountRef.current += 1;
-        classCountsRef.current[d.label] = (classCountsRef.current[d.label] ?? 0) + 1;
-      });
+  // Stable callback — empty deps so the detection hook never gets a stale reference.
+  const onDetections = useCallback((detections: DetectionResult[], fps: number) => {
+    const s = settingsRef.current;
+    frameCountRef.current += 1;
+    detections.forEach((d) => {
+      confSumRef.current += d.confidence;
+      confCountRef.current += 1;
+      classCountsRef.current[d.label] = (classCountsRef.current[d.label] ?? 0) + 1;
+    });
 
-      // Draw on canvas
+    // Extract RSI / posture signals from the latest detections
+    const poseResult = detections.find(d => d.model === 'pose-detection' && d.postureAnalysis);
+    const wristResults = detections.filter(d => d.model === 'hand-pose' && d.wristAnalysis);
+    const worstWrist = wristResults.reduce<'low' | 'medium' | 'high'>((worst, d) => {
+      const lvl = d.wristAnalysis!.riskLevel;
+      if (lvl === 'high') return 'high';
+      if (lvl === 'medium' && worst !== 'high') return 'medium';
+      return worst;
+    }, 'low');
+
+    setCurrentDetections(detections);
+    setStats({
+      fps,
+      frameCount: frameCountRef.current,
+      classCounts: { ...classCountsRef.current },
+      avgConfidence: confCountRef.current > 0 ? confSumRef.current / confCountRef.current : 0,
+      totalDetections: detections.length,
+      postureScore:  poseResult?.postureAnalysis?.score,
+      postureIssues: poseResult?.postureAnalysis?.issues,
+      wristRisk: wristResults.length > 0 ? worstWrist : undefined,
+    });
+
+    if (s.logEnabled && detections.length > 0) {
+      setLog((prev) => [...prev, ...detections].slice(-s.maxLogEntries));
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Detection loop starts once on mount.
+  // Camera toggle pauses/resumes via the `update` ref mechanism.
+  // `getVideo` is a stable getter — survives Webcam remounts.
+  const startTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const tryStart = () => {
+      const video  = getVideo();
       const canvas = canvasRef.current;
-      const video = webcamRef.current?.video;
-      if (canvas && video && video.readyState === 4) {
-        const vw = video.videoWidth;
-        const vh = video.videoHeight;
-        canvas.width = vw;
-        canvas.height = vh;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          clearCanvas(ctx, vw, vh);
-          drawAllDetections(ctx, detections, settings);
-        }
+      if (video && canvas && video.readyState >= 2) {
+        start(getVideo, canvas, models, enabledModels, settings, onDetections);
+      } else {
+        startTimerRef.current = setTimeout(tryStart, 300);
       }
+    };
+    tryStart();
+    return () => {
+      stop();
+      if (startTimerRef.current) clearTimeout(startTimerRef.current);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-      setCurrentDetections(detections);
-
-      setStats({
-        fps,
-        frameCount: frameCountRef.current,
-        classCounts: { ...classCountsRef.current },
-        avgConfidence: confCountRef.current > 0 ? confSumRef.current / confCountRef.current : 0,
-        totalDetections: detections.length,
-      });
-
-      // Log entries (deduplicate by label+model per frame)
-      if (settings.logEnabled && detections.length > 0) {
-        setLog((prev) => {
-          const next = [...prev, ...detections].slice(-settings.maxLogEntries);
-          return next;
-        });
-      }
-    },
-    [settings]
-  );
-
-  // Start/stop detection loop with camera
+  // Clear canvas immediately when camera is turned off
   useEffect(() => {
     if (!cameraActive) {
-      stop();
       const canvas = canvasRef.current;
       if (canvas) {
         const ctx = canvas.getContext('2d');
-        if (ctx) clearCanvas(ctx, canvas.width, canvas.height);
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
-      return;
     }
+  }, [cameraActive]);
 
-    const checkAndStart = () => {
-      const video = webcamRef.current?.video;
-      if (video && video.readyState === 4) {
-        start(video, models, enabledModels, settings, onDetections);
-      } else {
-        setTimeout(checkAndStart, 200);
-      }
-    };
-    checkAndStart();
-    return () => stop();
-  }, [cameraActive]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Gestures ──────────────────────────────────────────────────────────────
+  // ── Gestures & Actions ────────────────────────────────────────────────────
   const currentGestures = currentDetections
     .filter((d) => d.model === 'hand-pose' && d.gesture)
     .map((d) => d.gesture!);
+
+  const currentActions = currentDetections
+    .filter((d) => d.model === 'pose-detection' && d.actions?.length)
+    .flatMap((d) => d.actions!);
 
   // ── Actions ───────────────────────────────────────────────────────────────
   const handleScreenshot = useCallback(() => {
@@ -174,12 +186,12 @@ export default function App() {
   }, []);
 
   const handleExportJSON = useCallback(() => exportAsJSON(log), [log]);
-  const handleExportCSV = useCallback(() => exportAsCSV(log), [log]);
-  const handleClearLog = useCallback(() => {
+  const handleExportCSV  = useCallback(() => exportAsCSV(log), [log]);
+  const handleClearLog   = useCallback(() => {
     setLog([]);
-    frameCountRef.current = 0;
-    confSumRef.current = 0;
-    confCountRef.current = 0;
+    frameCountRef.current  = 0;
+    confSumRef.current     = 0;
+    confCountRef.current   = 0;
     classCountsRef.current = {};
     setStats(INITIAL_STATS);
   }, []);
@@ -230,7 +242,12 @@ export default function App() {
 
           {/* Right: Stats + Log */}
           <div className="flex flex-col gap-4">
-            <StatsPanel stats={stats} currentGestures={currentGestures} />
+            <StatsPanel
+              stats={stats}
+              currentGestures={currentGestures}
+              currentActions={currentActions}
+              poseEnabled={enabledModels.has('pose-detection')}
+            />
             <div className="hidden lg:block">
               <DetectionLog log={log} maxEntries={settings.maxLogEntries} />
             </div>
